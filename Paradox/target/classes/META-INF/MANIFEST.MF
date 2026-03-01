@@ -1,0 +1,6 @@
+Manifest-Version: 1.0
+Build-Jdk-Spec: 21
+Class-Path: lib/mysql-connector-j-9.0.0.jar lib/protobuf-java-4.26.1.jar
+Main-Class: com.paradox.app.ParadoxApp
+Created-By: Maven Integration for Eclipse
+
