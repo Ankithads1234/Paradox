@@ -19,14 +19,7 @@ It uses a **DAO (Data Access Object) architecture** to cleanly separate database
 - **Attendance Monitoring (CRUD)**
 - **Integrity Analysis & Consistency Report Generation**
 
-Relational integrity is maintained via foreign keys, and the integrity analysis module uses **JOIN queries** across:
-
-- Student profile
-- Academic records
-- Assignments & submissions
-- Attendance
-
-to highlight **irregular academic patterns**.
+Relational integrity is maintained via foreign keys. The integrity analysis module fetches student data via DAO interfaces (separate queries per entity) and aggregates it in the service layer to highlight **irregular academic patterns**.
 
 ---
 
@@ -121,7 +114,7 @@ The integrity analysis module:
   - High plagiarism scores
   - Sudden unusual performance spikes
 
-This logic is implemented in the **service layer**, which uses DAO interfaces to fetch data via **JOIN-based queries** and then calculates risk scores and textual explanations.
+This logic is implemented in the **service layer**, which fetches student data via DAO interfaces (separate queries per entity) and aggregates it to compute risk scores and textual explanations.
 
 ---
 
