@@ -215,64 +215,68 @@ public class ParadoxApp {
     }
 
     private static void handleAcademicRecordManagement() {
-        System.out.println();
-        System.out.println("[Academic Record Management]");
-        System.out.println("1. Add academic record");
-        System.out.println("2. List records for student");
-        System.out.println("3. Delete record by ID");
-        System.out.println("0. Back");
-        int choice = readInt("Select option: ");
-        try {
-            switch (choice) {
-                case 1 -> {
-                    String enrollment = resolveEnrollment("Enrollment No: ");
-                    if (enrollment == null || enrollment.isBlank()) continue;
-                    String courseCode = readString("Course Code: ");
-                    String courseName = readString("Course Name: ");
-                    String semester = readString("Semester (e.g., 3rd Sem): ");
-                    String grade = readString("Grade (e.g., A+): ");
-                    String gpaStr = readString("GPA Points (0-10, optional): ");
-                    Double gpa = null;
-                    if (!gpaStr.isBlank()) {
-                        gpa = Double.parseDouble(gpaStr);
+        while (true) {
+            System.out.println();
+            System.out.println("[Academic Record Management]");
+            System.out.println("1. Add academic record");
+            System.out.println("2. List records for student");
+            System.out.println("3. Delete record by ID");
+            System.out.println("0. Back");
+            int choice = readInt("Select option: ");
+            if (choice == 0) return;
+            try {
+                switch (choice) {
+                    case 1 -> {
+                        String enrollment = resolveEnrollment("Enrollment No: ");
+                        if (enrollment == null || enrollment.isBlank()) continue;
+                        String courseCode = readString("Course Code: ");
+                        String courseName = readString("Course Name: ");
+                        String semester = readString("Semester (e.g., 3rd Sem): ");
+                        String grade = readString("Grade (e.g., A+): ");
+                        String gpaStr = readString("GPA Points (0-10, optional): ");
+                        Double gpa = null;
+                        if (!gpaStr.isBlank()) {
+                            gpa = Double.parseDouble(gpaStr);
+                        }
+                        var rec = ACADEMIC_SERVICE.addRecord(enrollment, courseCode, courseName, semester, grade, gpa);
+                        System.out.println("Saved academic record with ID: " + rec.getId());
                     }
-                    var rec = ACADEMIC_SERVICE.addRecord(enrollment, courseCode, courseName, semester, grade, gpa);
-                    System.out.println("Saved academic record with ID: " + rec.getId());
-                }
-                case 2 -> {
-                    String enrollment = resolveEnrollment("Enrollment No: ");
-                    if (enrollment == null || enrollment.isBlank()) continue;
-                    var list = ACADEMIC_SERVICE.listForStudent(enrollment);
-                    if (list.isEmpty()) {
-                        System.out.println("No records found.");
-                    } else {
-                        list.forEach(System.out::println);
+                    case 2 -> {
+                        String enrollment = resolveEnrollment("Enrollment No: ");
+                        if (enrollment == null || enrollment.isBlank()) continue;
+                        var list = ACADEMIC_SERVICE.listForStudent(enrollment);
+                        if (list.isEmpty()) {
+                            System.out.println("No records found.");
+                        } else {
+                            list.forEach(System.out::println);
+                        }
                     }
+                    case 3 -> {
+                        long id = readInt("Record ID to delete: ");
+                        boolean deleted = ACADEMIC_SERVICE.deleteRecord(id);
+                        System.out.println(deleted ? "Record deleted." : "Record not found.");
+                    }
+                    default -> System.out.println("Invalid option.");
                 }
-                case 3 -> {
-                    long id = readInt("Record ID to delete: ");
-                    boolean deleted = ACADEMIC_SERVICE.deleteRecord(id);
-                    System.out.println(deleted ? "Record deleted." : "Record not found.");
-                }
-                default -> {
-                }
+            } catch (Exception ex) {
+                System.out.println("Error: " + ex.getMessage());
             }
-        } catch (Exception ex) {
-            System.out.println("Error: " + ex.getMessage());
         }
     }
 
     private static void handleAssignmentAndSubmissions() {
-        System.out.println();
-        System.out.println("[Assignment & Submission Tracking]");
-        System.out.println("1. Create assignment");
-        System.out.println("2. List assignments");
-        System.out.println("3. Add submission for student");
-        System.out.println("4. List submissions for student");
-        System.out.println("0. Back");
-        int choice = readInt("Select option: ");
-        try {
-            DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+        DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+        while (true) {
+            System.out.println();
+            System.out.println("[Assignment & Submission Tracking]");
+            System.out.println("1. Create assignment");
+            System.out.println("2. List assignments");
+            System.out.println("3. Add submission for student");
+            System.out.println("4. List submissions for student");
+            System.out.println("0. Back");
+            int choice = readInt("Select option: ");
+            if (choice == 0) return;
+            try {
             switch (choice) {
                 case 1 -> {
                     String courseCode = readString("Course Code: ");
@@ -326,24 +330,26 @@ public class ParadoxApp {
                         list.forEach(System.out::println);
                     }
                 }
-                default -> {
+                default -> System.out.println("Invalid option.");
                 }
+            } catch (Exception ex) {
+                System.out.println("Error: " + ex.getMessage());
             }
-        } catch (Exception ex) {
-            System.out.println("Error: " + ex.getMessage());
         }
     }
 
     private static void handleAttendanceMonitoring() {
-        System.out.println();
-        System.out.println("[Attendance Monitoring]");
-        System.out.println("1. Mark attendance");
-        System.out.println("2. View attendance list");
-        System.out.println("3. Attendance percentage (date range)");
-        System.out.println("0. Back");
-        int choice = readInt("Select option: ");
-        try {
-            DateTimeFormatter df = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+        DateTimeFormatter df = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+        while (true) {
+            System.out.println();
+            System.out.println("[Attendance Monitoring]");
+            System.out.println("1. Mark attendance");
+            System.out.println("2. View attendance list");
+            System.out.println("3. Attendance percentage (date range)");
+            System.out.println("0. Back");
+            int choice = readInt("Select option: ");
+            if (choice == 0) return;
+            try {
             switch (choice) {
                 case 1 -> {
                     String enrollment = resolveEnrollment("Enrollment No: ");
@@ -378,11 +384,11 @@ public class ParadoxApp {
                     double pct = ATTENDANCE_SERVICE.calculateAttendancePercentage(enrollment, courseCode, from, to);
                     System.out.printf("Attendance between %s and %s: %.1f%%%n", fromStr, toStr, pct);
                 }
-                default -> {
+                default -> System.out.println("Invalid option.");
                 }
+            } catch (Exception ex) {
+                System.out.println("Error: " + ex.getMessage());
             }
-        } catch (Exception ex) {
-            System.out.println("Error: " + ex.getMessage());
         }
     }
 
