@@ -6,7 +6,9 @@ import com.paradox.dao.impl.AttendanceDaoImpl;
 import com.paradox.dao.impl.IntegrityReportDaoImpl;
 import com.paradox.dao.impl.StudentDaoImpl;
 import com.paradox.dao.impl.SubmissionDaoImpl;
+import com.paradox.model.AttendanceStatus;
 import com.paradox.model.Student;
+import com.paradox.model.SubmissionStatus;
 import com.paradox.service.AcademicRecordService;
 import com.paradox.service.AssignmentService;
 import com.paradox.service.AttendanceService;
@@ -23,24 +25,31 @@ import java.util.Scanner;
 public class ParadoxApp {
 
     private static final Scanner SCANNER = new Scanner(System.in);
+
+    // Single DAO instances shared across services
     private static final StudentDaoImpl STUDENT_DAO = new StudentDaoImpl();
+    private static final AcademicRecordDaoImpl ACADEMIC_DAO = new AcademicRecordDaoImpl();
+    private static final AssignmentDaoImpl ASSIGNMENT_DAO = new AssignmentDaoImpl();
+    private static final SubmissionDaoImpl SUBMISSION_DAO = new SubmissionDaoImpl();
+    private static final AttendanceDaoImpl ATTENDANCE_DAO = new AttendanceDaoImpl();
+    private static final IntegrityReportDaoImpl INTEGRITY_REPORT_DAO = new IntegrityReportDaoImpl();
+
     private static final StudentService STUDENT_SERVICE = new StudentService(STUDENT_DAO);
     private static final AcademicRecordService ACADEMIC_SERVICE =
-            new AcademicRecordService(new AcademicRecordDaoImpl(), STUDENT_DAO);
-    private static final AssignmentService ASSIGNMENT_SERVICE =
-            new AssignmentService(new AssignmentDaoImpl());
+            new AcademicRecordService(ACADEMIC_DAO, STUDENT_DAO);
+    private static final AssignmentService ASSIGNMENT_SERVICE = new AssignmentService(ASSIGNMENT_DAO);
     private static final SubmissionService SUBMISSION_SERVICE =
-            new SubmissionService(new SubmissionDaoImpl(), STUDENT_DAO, new AssignmentDaoImpl());
+            new SubmissionService(SUBMISSION_DAO, STUDENT_DAO, ASSIGNMENT_DAO);
     private static final AttendanceService ATTENDANCE_SERVICE =
-            new AttendanceService(new AttendanceDaoImpl(), STUDENT_DAO);
+            new AttendanceService(ATTENDANCE_DAO, STUDENT_DAO);
     private static final IntegrityAnalysisService INTEGRITY_SERVICE =
-            new IntegrityAnalysisService(STUDENT_DAO, new AcademicRecordDaoImpl(),
-                    new AttendanceDaoImpl(), new SubmissionDaoImpl(), new IntegrityReportDaoImpl());
+            new IntegrityAnalysisService(STUDENT_DAO, ACADEMIC_DAO, ATTENDANCE_DAO,
+                    SUBMISSION_DAO, INTEGRITY_REPORT_DAO);
+
+    private static Student currentUser = null;
 
     public static void main(String[] args) {
-        System.out.println("========================================");
-        System.out.println("   PARADOX - Student Integrity Analyzer ");
-        System.out.println("========================================");
+        printBanner();
 
         boolean running = true;
         while (running) {
@@ -53,6 +62,7 @@ public class ParadoxApp {
                 case 4 -> handleAssignmentAndSubmissions();
                 case 5 -> handleAttendanceMonitoring();
                 case 6 -> handleIntegrityAnalysis();
+                case 7 -> handleLogout();
                 case 0 -> {
                     System.out.println("Exiting PARADOX. Goodbye.");
                     running = false;
@@ -62,8 +72,20 @@ public class ParadoxApp {
         }
     }
 
+    private static void printBanner() {
+        System.out.println("========================================");
+        System.out.println("   PARADOX - Student Integrity Analyzer ");
+        System.out.println("========================================");
+        if (currentUser != null) {
+            System.out.println("   Logged in as: " + currentUser.getFullName() + " (" + currentUser.getEnrollmentNo() + ")");
+        }
+    }
+
     private static void printMainMenu() {
         System.out.println();
+        if (currentUser != null) {
+            System.out.println("Logged in as: " + currentUser.getFullName() + " (" + currentUser.getEnrollmentNo() + ")");
+        }
         System.out.println("Main Menu");
         System.out.println("---------");
         System.out.println("1. Student Registration");
@@ -72,7 +94,32 @@ public class ParadoxApp {
         System.out.println("4. Assignment & Submission Tracking");
         System.out.println("5. Attendance Monitoring");
         System.out.println("6. Integrity Analysis & Consistency Report");
+        System.out.println("7. Logout");
         System.out.println("0. Exit");
+    }
+
+    /**
+     * Resolves enrollment: if currentUser is set, optionally uses it; otherwise prompts for enrollment.
+     * Returns null if user backs out.
+     */
+    private static String resolveEnrollment(String prompt) {
+        if (currentUser != null) {
+            System.out.print("Use logged-in student? (Y/n): ");
+            String answer = SCANNER.nextLine().trim();
+            if (answer.isEmpty() || "y".equalsIgnoreCase(answer) || "yes".equalsIgnoreCase(answer)) {
+                return currentUser.getEnrollmentNo();
+            }
+        }
+        return readString(prompt);
+    }
+
+    private static void handleLogout() {
+        if (currentUser != null) {
+            System.out.println("Logged out: " + currentUser.getFullName());
+            currentUser = null;
+        } else {
+            System.out.println("No user logged in.");
+        }
     }
 
     private static int readInt(String prompt) {
@@ -90,6 +137,34 @@ public class ParadoxApp {
     private static String readString(String prompt) {
         System.out.print(prompt);
         return SCANNER.nextLine().trim();
+    }
+
+    private static String readSubmissionStatus() {
+        while (true) {
+            String input = readString("Status (ON_TIME/LATE/MISSING): ");
+            SubmissionStatus status = SubmissionStatus.fromString(input);
+            if (status != null) {
+                return status.toDbValue();
+            }
+            if (input.isBlank()) {
+                return null;
+            }
+            System.out.println("Invalid status. Valid: ON_TIME, LATE, MISSING");
+        }
+    }
+
+    private static String readAttendanceStatus() {
+        while (true) {
+            String input = readString("Status (PRESENT/ABSENT): ");
+            AttendanceStatus status = AttendanceStatus.fromString(input);
+            if (status != null) {
+                return status.toDbValue();
+            }
+            if (input.isBlank()) {
+                return null;
+            }
+            System.out.println("Invalid status. Valid: PRESENT, ABSENT");
+        }
     }
 
     private static void handleStudentRegistration() {
@@ -129,8 +204,8 @@ public class ParadoxApp {
         try {
             Optional<Student> authenticated = STUDENT_SERVICE.authenticate(identifier, password);
             if (authenticated.isPresent()) {
-                Student s = authenticated.get();
-                System.out.println("Login successful. Welcome, " + s.getFullName() + " (" + s.getEnrollmentNo() + ")");
+                currentUser = authenticated.get();
+                System.out.println("Login successful. Welcome, " + currentUser.getFullName() + " (" + currentUser.getEnrollmentNo() + ")");
             } else {
                 System.out.println("Invalid credentials. Please try again.");
             }
@@ -140,62 +215,68 @@ public class ParadoxApp {
     }
 
     private static void handleAcademicRecordManagement() {
-        System.out.println();
-        System.out.println("[Academic Record Management]");
-        System.out.println("1. Add academic record");
-        System.out.println("2. List records for student");
-        System.out.println("3. Delete record by ID");
-        System.out.println("0. Back");
-        int choice = readInt("Select option: ");
-        try {
-            switch (choice) {
-                case 1 -> {
-                    String enrollment = readString("Enrollment No: ");
-                    String courseCode = readString("Course Code: ");
-                    String courseName = readString("Course Name: ");
-                    String semester = readString("Semester (e.g., 3rd Sem): ");
-                    String grade = readString("Grade (e.g., A+): ");
-                    String gpaStr = readString("GPA Points (0-10, optional): ");
-                    Double gpa = null;
-                    if (!gpaStr.isBlank()) {
-                        gpa = Double.parseDouble(gpaStr);
+        while (true) {
+            System.out.println();
+            System.out.println("[Academic Record Management]");
+            System.out.println("1. Add academic record");
+            System.out.println("2. List records for student");
+            System.out.println("3. Delete record by ID");
+            System.out.println("0. Back");
+            int choice = readInt("Select option: ");
+            if (choice == 0) return;
+            try {
+                switch (choice) {
+                    case 1 -> {
+                        String enrollment = resolveEnrollment("Enrollment No: ");
+                        if (enrollment == null || enrollment.isBlank()) continue;
+                        String courseCode = readString("Course Code: ");
+                        String courseName = readString("Course Name: ");
+                        String semester = readString("Semester (e.g., 3rd Sem): ");
+                        String grade = readString("Grade (e.g., A+): ");
+                        String gpaStr = readString("GPA Points (0-10, optional): ");
+                        Double gpa = null;
+                        if (!gpaStr.isBlank()) {
+                            gpa = Double.parseDouble(gpaStr);
+                        }
+                        var rec = ACADEMIC_SERVICE.addRecord(enrollment, courseCode, courseName, semester, grade, gpa);
+                        System.out.println("Saved academic record with ID: " + rec.getId());
                     }
-                    var rec = ACADEMIC_SERVICE.addRecord(enrollment, courseCode, courseName, semester, grade, gpa);
-                    System.out.println("Saved academic record with ID: " + rec.getId());
-                }
-                case 2 -> {
-                    String enrollment = readString("Enrollment No: ");
-                    var list = ACADEMIC_SERVICE.listForStudent(enrollment);
-                    if (list.isEmpty()) {
-                        System.out.println("No records found.");
-                    } else {
-                        list.forEach(System.out::println);
+                    case 2 -> {
+                        String enrollment = resolveEnrollment("Enrollment No: ");
+                        if (enrollment == null || enrollment.isBlank()) continue;
+                        var list = ACADEMIC_SERVICE.listForStudent(enrollment);
+                        if (list.isEmpty()) {
+                            System.out.println("No records found.");
+                        } else {
+                            list.forEach(System.out::println);
+                        }
                     }
+                    case 3 -> {
+                        long id = readInt("Record ID to delete: ");
+                        boolean deleted = ACADEMIC_SERVICE.deleteRecord(id);
+                        System.out.println(deleted ? "Record deleted." : "Record not found.");
+                    }
+                    default -> System.out.println("Invalid option.");
                 }
-                case 3 -> {
-                    long id = readInt("Record ID to delete: ");
-                    boolean deleted = ACADEMIC_SERVICE.deleteRecord(id);
-                    System.out.println(deleted ? "Record deleted." : "Record not found.");
-                }
-                default -> {
-                }
+            } catch (Exception ex) {
+                System.out.println("Error: " + ex.getMessage());
             }
-        } catch (Exception ex) {
-            System.out.println("Error: " + ex.getMessage());
         }
     }
 
     private static void handleAssignmentAndSubmissions() {
-        System.out.println();
-        System.out.println("[Assignment & Submission Tracking]");
-        System.out.println("1. Create assignment");
-        System.out.println("2. List assignments");
-        System.out.println("3. Add submission for student");
-        System.out.println("4. List submissions for student");
-        System.out.println("0. Back");
-        int choice = readInt("Select option: ");
-        try {
-            DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+        DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+        while (true) {
+            System.out.println();
+            System.out.println("[Assignment & Submission Tracking]");
+            System.out.println("1. Create assignment");
+            System.out.println("2. List assignments");
+            System.out.println("3. Add submission for student");
+            System.out.println("4. List submissions for student");
+            System.out.println("0. Back");
+            int choice = readInt("Select option: ");
+            if (choice == 0) return;
+            try {
             switch (choice) {
                 case 1 -> {
                     String courseCode = readString("Course Code: ");
@@ -216,7 +297,8 @@ public class ParadoxApp {
                     }
                 }
                 case 3 -> {
-                    String enrollment = readString("Student Enrollment No: ");
+                    String enrollment = resolveEnrollment("Student Enrollment No: ");
+                    if (enrollment == null || enrollment.isBlank()) continue;
                     long assignmentId = readInt("Assignment ID: ");
                     String subStr = readString("Submitted At (yyyy-MM-dd HH:mm, optional): ");
                     LocalDateTime submittedAt = null;
@@ -233,12 +315,14 @@ public class ParadoxApp {
                     if (!plagStr.isBlank()) {
                         plag = Double.parseDouble(plagStr);
                     }
-                    String status = readString("Status (ON_TIME/LATE/MISSING): ");
+                    String status = readSubmissionStatus();
+                    if (status == null) continue;
                     var sub = SUBMISSION_SERVICE.createSubmission(enrollment, assignmentId, submittedAt, marks, plag, status);
                     System.out.println("Submission recorded with ID: " + sub.getId());
                 }
                 case 4 -> {
-                    String enrollment = readString("Student Enrollment No: ");
+                    String enrollment = resolveEnrollment("Student Enrollment No: ");
+                    if (enrollment == null || enrollment.isBlank()) continue;
                     var list = SUBMISSION_SERVICE.listForStudent(enrollment);
                     if (list.isEmpty()) {
                         System.out.println("No submissions found.");
@@ -246,36 +330,41 @@ public class ParadoxApp {
                         list.forEach(System.out::println);
                     }
                 }
-                default -> {
+                default -> System.out.println("Invalid option.");
                 }
+            } catch (Exception ex) {
+                System.out.println("Error: " + ex.getMessage());
             }
-        } catch (Exception ex) {
-            System.out.println("Error: " + ex.getMessage());
         }
     }
 
     private static void handleAttendanceMonitoring() {
-        System.out.println();
-        System.out.println("[Attendance Monitoring]");
-        System.out.println("1. Mark attendance");
-        System.out.println("2. View attendance list");
-        System.out.println("3. Attendance percentage (date range)");
-        System.out.println("0. Back");
-        int choice = readInt("Select option: ");
-        try {
-            DateTimeFormatter df = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+        DateTimeFormatter df = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+        while (true) {
+            System.out.println();
+            System.out.println("[Attendance Monitoring]");
+            System.out.println("1. Mark attendance");
+            System.out.println("2. View attendance list");
+            System.out.println("3. Attendance percentage (date range)");
+            System.out.println("0. Back");
+            int choice = readInt("Select option: ");
+            if (choice == 0) return;
+            try {
             switch (choice) {
                 case 1 -> {
-                    String enrollment = readString("Enrollment No: ");
+                    String enrollment = resolveEnrollment("Enrollment No: ");
+                    if (enrollment == null || enrollment.isBlank()) continue;
                     String courseCode = readString("Course Code: ");
                     String dateStr = readString("Date (yyyy-MM-dd): ");
                     LocalDate date = LocalDate.parse(dateStr, df);
-                    String status = readString("Status (PRESENT/ABSENT): ");
+                    String status = readAttendanceStatus();
+                    if (status == null) continue;
                     var r = ATTENDANCE_SERVICE.markAttendance(enrollment, courseCode, date, status);
                     System.out.println("Attendance recorded with ID: " + r.getId());
                 }
                 case 2 -> {
-                    String enrollment = readString("Enrollment No: ");
+                    String enrollment = resolveEnrollment("Enrollment No: ");
+                    if (enrollment == null || enrollment.isBlank()) continue;
                     String courseCode = readString("Course Code: ");
                     var list = ATTENDANCE_SERVICE.listAttendance(enrollment, courseCode);
                     if (list.isEmpty()) {
@@ -285,7 +374,8 @@ public class ParadoxApp {
                     }
                 }
                 case 3 -> {
-                    String enrollment = readString("Enrollment No: ");
+                    String enrollment = resolveEnrollment("Enrollment No: ");
+                    if (enrollment == null || enrollment.isBlank()) continue;
                     String courseCode = readString("Course Code: ");
                     String fromStr = readString("From Date (yyyy-MM-dd): ");
                     String toStr = readString("To Date (yyyy-MM-dd): ");
@@ -294,18 +384,19 @@ public class ParadoxApp {
                     double pct = ATTENDANCE_SERVICE.calculateAttendancePercentage(enrollment, courseCode, from, to);
                     System.out.printf("Attendance between %s and %s: %.1f%%%n", fromStr, toStr, pct);
                 }
-                default -> {
+                default -> System.out.println("Invalid option.");
                 }
+            } catch (Exception ex) {
+                System.out.println("Error: " + ex.getMessage());
             }
-        } catch (Exception ex) {
-            System.out.println("Error: " + ex.getMessage());
         }
     }
 
     private static void handleIntegrityAnalysis() {
         System.out.println();
         System.out.println("[Integrity Analysis & Consistency Report]");
-        String enrollment = readString("Student Enrollment No: ");
+        String enrollment = resolveEnrollment("Student Enrollment No: ");
+        if (enrollment == null || enrollment.isBlank()) return;
         try {
             var report = INTEGRITY_SERVICE.analyzeStudent(enrollment);
             System.out.println("Generated report:");

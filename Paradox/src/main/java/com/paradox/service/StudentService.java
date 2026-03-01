@@ -40,19 +40,35 @@ public class StudentService {
     }
 
     public Optional<Student> authenticate(String emailOrEnrollment, String plainPassword) {
-        String hash = PasswordUtil.hashPassword(plainPassword);
-
         Optional<Student> byEmail = studentDao.findByEmail(emailOrEnrollment);
-        if (byEmail.isPresent() && hash.equals(byEmail.get().getPasswordHash())) {
-            return byEmail;
+        if (byEmail.isPresent()) {
+            Student s = byEmail.get();
+            if (PasswordUtil.verify(plainPassword, s.getPasswordHash())) {
+                migrateFromLegacyHash(s, plainPassword);
+                return Optional.of(s);
+            }
         }
 
         Optional<Student> byEnroll = studentDao.findByEnrollmentNo(emailOrEnrollment);
-        if (byEnroll.isPresent() && hash.equals(byEnroll.get().getPasswordHash())) {
-            return byEnroll;
+        if (byEnroll.isPresent()) {
+            Student s = byEnroll.get();
+            if (PasswordUtil.verify(plainPassword, s.getPasswordHash())) {
+                migrateFromLegacyHash(s, plainPassword);
+                return Optional.of(s);
+            }
         }
 
         return Optional.empty();
+    }
+
+    /**
+     * If the stored hash is legacy SHA-256, re-hash with PBKDF2 and update the student.
+     */
+    private void migrateFromLegacyHash(Student student, String plainPassword) {
+        if (PasswordUtil.isLegacyHash(student.getPasswordHash())) {
+            student.setPasswordHash(PasswordUtil.hashPassword(plainPassword));
+            studentDao.update(student);
+        }
     }
 }
 
